@@ -1,36 +1,73 @@
 package main
 
-import "RepoSentinel/internal"
+import (
+	"RepoSentinel/internal"
+	"bufio"
+	"flag"
+	"fmt"
+	"os"
+)
 
 func main() {
-	alphabet := "abcdefghijklmnopqrstuvwxyz0123456789-"
-	for length := 1; length <= 36; length++ {
-		current := make([]byte, length)
+	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, `RepoSentinel - GitHub username checker
 
-		for i := range current {
-			current[i] = alphabet[0]
-		}
+Usage:
+  RepoSentinel [options] <username1> <username2> ...
+  RepoSentinel -f <file>
 
-		for {
-			internal.Executer(string(current))
+Options:
+`)
+		flag.PrintDefaults()
 
-			i := length - 1
-
-			for i >= 0 && current[i] == alphabet[len(alphabet)-1] {
-				current[i] = alphabet[0]
-				i--
-			}
-
-			if i < 0 {
-				break
-			}
-
-			for j := 0; j < len(alphabet); j++ {
-				if current[i] == alphabet[j] {
-					current[i] = alphabet[j+1]
-					break
-				}
-			}
-		}
+		fmt.Fprintf(os.Stderr, `
+Examples:
+  RepoSentinel username
+  RepoSentinel user1 user2 user3
+  RepoSentinel -f usernames.txt
+  RepoSentinel --help
+`)
 	}
+
+	file := flag.String("f", "", "Read usernames from a file")
+
+	flag.Parse()
+
+	if *file != "" {
+		if err := executeFile(*file); err != nil {
+			fmt.Fprintln(os.Stderr, "Error:", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	if len(flag.Args()) == 0 {
+		flag.Usage()
+		os.Exit(1)
+	}
+
+	for _, username := range flag.Args() {
+		internal.Executer(username)
+	}
+}
+
+func executeFile(filename string) error {
+	f, err := os.Open(filename)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	scanner := bufio.NewScanner(f)
+
+	for scanner.Scan() {
+		username := scanner.Text()
+		if username == "" {
+			continue
+		}
+
+		internal.Executer(username)
+	}
+
+	return scanner.Err()
 }
