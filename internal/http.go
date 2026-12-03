@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -54,34 +53,12 @@ var (
 	clientOnce    sync.Once
 	sharedClient  *http.Client
 	githubToken   string
-	customProxy   *url.URL
 	githubLimiter = httpx.NewLimiter(githubRate)
 )
 
 // ConfigureHTTP sets the optional GitHub token used for authentication.
 func ConfigureHTTP(token string) {
 	githubToken = strings.TrimSpace(token)
-}
-
-// ConfigureProxy sets an explicit proxy for outbound requests. When empty,
-// the standard HTTPS_PROXY/HTTP_PROXY/NO_PROXY environment variables are used.
-func ConfigureProxy(raw string) error {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		customProxy = nil
-		return nil
-	}
-
-	parsed, err := url.Parse(raw)
-	if err != nil {
-		return fmt.Errorf("invalid proxy URL: %w", err)
-	}
-	if parsed.Scheme == "" || parsed.Host == "" {
-		return fmt.Errorf("invalid proxy URL %q: scheme and host are required", raw)
-	}
-
-	customProxy = parsed
-	return nil
 }
 
 // SetGitHubRate sets how many GitHub requests per second may be started.
@@ -92,12 +69,6 @@ func SetGitHubRate(perSecond int) {
 func client() *http.Client {
 	clientOnce.Do(func() {
 		transport := &http.Transport{
-			Proxy: func(req *http.Request) (*url.URL, error) {
-				if customProxy != nil {
-					return customProxy, nil
-				}
-				return http.ProxyFromEnvironment(req)
-			},
 			ForceAttemptHTTP2:     true,
 			MaxIdleConns:          100,
 			MaxIdleConnsPerHost:   32,
@@ -148,7 +119,7 @@ func fetchJSON(ctx context.Context, targetURL string, result any) error {
 				return lastErr
 			}
 			if httpErr.RetryAfter > 0 {
-				delay = httpx.ClampRetryAfter(httpErr.RetryAfter)
+				delay = httpErr.RetryAfter
 			}
 		}
 

@@ -105,7 +105,7 @@ func CheckPawnedEmail(ctx context.Context, email string) ([]string, error) {
 		lastErr = err
 
 		var httpErr *HTTPError
-		if errors.As(err, &httpErr) && !httpx.RetryableStatus(httpErr.StatusCode) {
+		if errors.As(err, &httpErr) && !retryableHTTPError(httpErr) {
 			return nil, err
 		}
 
@@ -115,7 +115,7 @@ func CheckPawnedEmail(ctx context.Context, email string) ([]string, error) {
 
 		delay := httpx.Backoff(attempt)
 		if httpErr != nil && httpErr.RetryAfter > 0 {
-			delay = httpx.ClampRetryAfter(httpErr.RetryAfter)
+			delay = httpErr.RetryAfter
 		}
 		if err := httpx.Sleep(ctx, delay); err != nil {
 			return nil, err
@@ -123,6 +123,14 @@ func CheckPawnedEmail(ctx context.Context, email string) ([]string, error) {
 	}
 
 	return nil, lastErr
+}
+
+func retryableHTTPError(err *HTTPError) bool {
+	if err == nil {
+		return false
+	}
+	return httpx.RetryableStatus(err.StatusCode) ||
+		(err.StatusCode == http.StatusForbidden && err.RetryAfter > 0)
 }
 
 func checkOnce(ctx context.Context, target, email string) ([]string, error) {

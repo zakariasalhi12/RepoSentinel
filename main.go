@@ -3,6 +3,7 @@ package main
 import (
 	"RepoSentinel/internal"
 	"RepoSentinel/internal/checker"
+	"RepoSentinel/internal/webapp"
 	"bufio"
 	"context"
 	"flag"
@@ -24,10 +25,10 @@ func main() {
 Usage:
   RepoSentinel [options] <username1> <username2> ...
   RepoSentinel -f <file>
+  RepoSentinel -web
 
 Environment:
   GITHUB_TOKEN   Optional GitHub token (also GH_TOKEN) to raise the API rate limit.
-  HTTPS_PROXY    Optional proxy URL for outbound requests (standard Go env vars).
 
 Options:
 `)
@@ -38,15 +39,17 @@ Examples:
   RepoSentinel username
   RepoSentinel user1 user2 user3
   RepoSentinel -f usernames.txt
+  RepoSentinel -web
   RepoSentinel --help
 `)
 	}
 
 	file := flag.String("f", "", "Read usernames from a file")
+	webMode := flag.Bool("web", false, "Run the local web application")
+	listen := flag.String("listen", "127.0.0.1:8080", "Address for the web application")
 	commits := flag.Int("commits", 25, "Maximum commits to inspect per repository")
 	workers := flag.Int("workers", 16, "Maximum concurrent network requests per username")
 	rate := flag.Int("rate", 5, "Maximum API requests per second")
-	proxy := flag.String("proxy", "", "Proxy URL (default: HTTPS_PROXY/HTTP_PROXY)")
 	verbose := flag.Bool("verbose", false, "Print every discovered email address")
 
 	flag.Parse()
@@ -64,9 +67,13 @@ Examples:
 	internal.SetGitHubRate(*rate)
 	checker.SetRate(*rate)
 
-	if err := internal.ConfigureProxy(*proxy); err != nil {
-		fmt.Fprintln(os.Stderr, "Error:", err)
-		os.Exit(1)
+	if *webMode {
+		fmt.Printf("RepoSentinel web app listening at http://%s\n", *listen)
+		if err := webapp.ListenAndServe(*listen); err != nil {
+			fmt.Fprintln(os.Stderr, "Error:", err)
+			os.Exit(1)
+		}
+		return
 	}
 
 	usernames, err := collectUsernames(*file, flag.Args())
@@ -169,7 +176,20 @@ func run(ctx context.Context, usernames []string, opts internal.Options) {
 					if !ok {
 						return
 					}
-					internal.Executer(ctx, username, opts)
+					result := internal.ScanUser(ctx, username, internal.ScanOptions{
+						Commits: opts.Commits,
+						Workers: opts.Workers,
+					}, nil)
+					fmt.Printf("Found %d unique email addresses for %s\n", result.EmailsFound, username)
+					if opts.Verbose {
+						fmt.Printf("Checking Emails\n%v\n", result.EmailAddresses)
+					}
+					for _, finding := range result.Findings {
+						checker.PrintBreaches(finding.Email, finding.Breaches)
+					}
+					for _, scanErr := range result.Errors {
+						fmt.Printf("[ERROR] %s: %s\n", username, scanErr)
+					}
 				case <-ctx.Done():
 					return
 				}

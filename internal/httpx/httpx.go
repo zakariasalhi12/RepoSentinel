@@ -24,7 +24,11 @@ func NewLimiter(perSecond int) *Limiter {
 	if perSecond <= 0 {
 		return &Limiter{}
 	}
-	return &Limiter{interval: time.Second / time.Duration(perSecond)}
+	interval := time.Second / time.Duration(perSecond)
+	if interval <= 0 {
+		interval = time.Nanosecond
+	}
+	return &Limiter{interval: interval}
 }
 
 // Wait blocks until the next request slot is available or ctx is cancelled.
@@ -92,17 +96,6 @@ func RetryableStatus(code int) bool {
 	return false
 }
 
-// MaxRetryAfter caps how long a single Retry-After wait may last.
-const MaxRetryAfter = 5 * time.Minute
-
-// ClampRetryAfter limits a server-provided retry delay to MaxRetryAfter.
-func ClampRetryAfter(d time.Duration) time.Duration {
-	if d > MaxRetryAfter {
-		return MaxRetryAfter
-	}
-	return d
-}
-
 // RetryAfter extracts a delay from Retry-After or GitHub's rate-limit headers.
 func RetryAfter(resp *http.Response) time.Duration {
 	if resp == nil {
@@ -110,7 +103,11 @@ func RetryAfter(resp *http.Response) time.Duration {
 	}
 
 	if value := resp.Header.Get("Retry-After"); value != "" {
-		if seconds, err := strconv.Atoi(value); err == nil && seconds > 0 {
+		if seconds, err := strconv.ParseInt(value, 10, 64); err == nil && seconds > 0 {
+			maxSeconds := int64((1<<63 - 1) / int64(time.Second))
+			if seconds > maxSeconds {
+				return time.Duration(1<<63 - 1)
+			}
 			return time.Duration(seconds) * time.Second
 		}
 		if when, err := http.ParseTime(value); err == nil {

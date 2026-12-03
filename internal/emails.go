@@ -3,7 +3,6 @@ package internal
 import (
 	"context"
 	"fmt"
-	"log"
 	"net/url"
 	"strings"
 )
@@ -23,7 +22,7 @@ type Commit struct {
 
 // EmailGrabber collects the commit-author email addresses for a repository,
 // inspecting at most maxCommits commits and following pagination as needed.
-func EmailGrabber(ctx context.Context, username, repo string, maxCommits int) map[string]bool {
+func EmailGrabber(ctx context.Context, username, repo string, maxCommits int) (map[string]bool, error) {
 	if maxCommits <= 0 {
 		maxCommits = 25
 	}
@@ -48,8 +47,7 @@ func EmailGrabber(ctx context.Context, username, repo string, maxCommits int) ma
 
 		var commits []Commit
 		if err := fetchJSON(ctx, apiURL, &commits); err != nil {
-			log.Printf("[ERROR] Failed to fetch commits for %q/%q (page %d): %v", username, repo, page, err)
-			break
+			return emails, err
 		}
 		if len(commits) == 0 {
 			break
@@ -72,13 +70,11 @@ func EmailGrabber(ctx context.Context, username, repo string, maxCommits int) ma
 			break
 		}
 		if err := ctx.Err(); err != nil {
-			break
+			return emails, err
 		}
 	}
 
-	log.Printf("[INFO] Found %d unique emails in %q/%q", len(emails), username, repo)
-
-	return emails
+	return emails, nil
 }
 
 func isGitHubNoReplyEmail(email string) bool {
