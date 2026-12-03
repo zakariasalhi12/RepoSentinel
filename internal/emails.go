@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/url"
+	"strings"
 )
 
 const commitsPerPage = 100
@@ -61,7 +62,9 @@ func EmailGrabber(ctx context.Context, username, repo string, maxCommits int) ma
 			seen++
 
 			if email := commit.Commit.Author.Email; email != "" {
-				emails[email] = true
+				if !isGitHubNoReplyEmail(email) {
+					emails[email] = true
+				}
 			}
 		}
 
@@ -76,4 +79,11 @@ func EmailGrabber(ctx context.Context, username, repo string, maxCommits int) ma
 	log.Printf("[INFO] Found %d unique emails in %q/%q", len(emails), username, repo)
 
 	return emails
+}
+
+func isGitHubNoReplyEmail(email string) bool {
+	return strings.HasSuffix(
+		strings.ToLower(strings.TrimSpace(email)),
+		"@users.noreply.github.com",
+	)
 }
