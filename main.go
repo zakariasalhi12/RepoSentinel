@@ -1,9 +1,6 @@
 package main
 
 import (
-	"RepoSentinel/internal"
-	"RepoSentinel/internal/checker"
-	"RepoSentinel/internal/webapp"
 	"bufio"
 	"context"
 	"flag"
@@ -12,6 +9,12 @@ import (
 	"os/signal"
 	"strings"
 	"sync"
+
+	"RepoSentinel/internal"
+	"RepoSentinel/internal/checker"
+	"RepoSentinel/internal/webapp"
+
+	"github.com/joho/godotenv"
 )
 
 // Limit concurrent username workers so a large batch cannot overwhelm the
@@ -58,7 +61,8 @@ Examples:
 		fmt.Fprintln(os.Stderr, "Error: -commits, -workers and -rate must be greater than zero")
 		os.Exit(1)
 	}
-
+	// load env from .env file
+	_ = godotenv.Load()
 	token := os.Getenv("GITHUB_TOKEN")
 	if token == "" {
 		token = os.Getenv("GH_TOKEN")
