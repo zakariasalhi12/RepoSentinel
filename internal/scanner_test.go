@@ -10,17 +10,25 @@ import (
 )
 
 func TestScanUserReportsProgressAndDeduplicatesEligibleEmails(t *testing.T) {
+	checkedEmails := make(chan string, 3)
 	backend := scanBackend{
 		repositories: func(context.Context, string) ([]string, error) {
 			return []string{"one", "two"}, nil
 		},
-		repoEmails: func(_ context.Context, _, repo string, _ int) (map[string]bool, error) {
+		repoEmails: func(_ context.Context, _, repo string, _ int) (map[string]map[string]bool, error) {
 			if repo == "one" {
-				return map[string]bool{"a@example.com": true, "123@users.noreply.github.com": true}, nil
+				return map[string]map[string]bool{
+					"a@example.com":                {"octocat": true},
+					"123@users.noreply.github.com": {"octocat": true},
+				}, nil
 			}
-			return map[string]bool{"a@example.com": true, "b@example.com": true}, nil
+			return map[string]map[string]bool{
+				"a@example.com": {"torvalds": true},
+				"b@example.com": {},
+			}, nil
 		},
 		checkEmail: func(_ context.Context, email string) ([]string, error) {
+			checkedEmails <- email
 			if email == "a@example.com" {
 				return []string{"Example Breach"}, nil
 			}
@@ -42,11 +50,15 @@ func TestScanUserReportsProgressAndDeduplicatesEligibleEmails(t *testing.T) {
 	if len(result.Findings) != 1 || result.Findings[0].Email != "a@example.com" {
 		t.Fatalf("findings = %#v; want one finding for a@example.com", result.Findings)
 	}
+	if got, want := strings.Join(result.Findings[0].GitHubUsernames, ","), "octocat,torvalds"; got != want {
+		t.Fatalf("GitHub usernames = %q; want %q", got, want)
+	}
 	if len(result.Errors) != 0 {
 		t.Fatalf("unexpected errors: %#v", result.Errors)
 	}
-	for _, event := range events {
-		if event.Finding != nil && event.Finding.Email == "123@users.noreply.github.com" {
+	close(checkedEmails)
+	for email := range checkedEmails {
+		if email == "123@users.noreply.github.com" {
 			t.Fatal("GitHub noreply address was checked")
 		}
 	}
@@ -73,8 +85,8 @@ func TestScanResultDoesNotSerializeNonBreachEmails(t *testing.T) {
 func TestScanUserSanitizesRateLimitErrors(t *testing.T) {
 	backend := scanBackend{
 		repositories: func(context.Context, string) ([]string, error) { return []string{"one"}, nil },
-		repoEmails: func(context.Context, string, string, int) (map[string]bool, error) {
-			return map[string]bool{"private@example.com": true}, nil
+		repoEmails: func(context.Context, string, string, int) (map[string]map[string]bool, error) {
+			return map[string]map[string]bool{"private@example.com": {}}, nil
 		},
 		checkEmail: func(context.Context, string) ([]string, error) {
 			return nil, &checker.HTTPError{StatusCode: 429, Body: "private details"}

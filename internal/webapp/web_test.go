@@ -78,4 +78,7 @@ func TestIndexServesResponsivePageWithoutCaching(t *testing.T) {
 		!bytes.Contains(response.Body.Bytes(), []byte(`:root[data-theme="dark"]`)) {
 		t.Fatal("index response is missing the light/dark theme control")
 	}
+	if !bytes.Contains(response.Body.Bytes(), []byte("GitHub author username(s):")) {
+		t.Fatal("index response is missing the commit-author username result")
+	}
 }

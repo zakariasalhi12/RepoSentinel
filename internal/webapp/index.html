@@ -102,6 +102,8 @@
     .detail-title { margin: 0 0 10px; font-size: 11px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
     .finding { margin-top: 9px; padding: 12px; background: var(--soft); border-radius: 7px; }
     .finding-email { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; overflow-wrap: anywhere; }
+    .finding-authors { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 9px; color: var(--muted); font-size: 11px; }
+    .author-username { color: var(--ink); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; }
     .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
     .badge { padding: 4px 8px; border: 1px solid var(--badge-line); border-radius: 999px; font-size: 11px; }
     .no-findings, .progress-copy { color: var(--muted); font-size: 12px; line-height: 1.55; }
@@ -154,7 +156,7 @@
         </div>
         <div class="status" id="form-status" role="status" aria-live="polite"></div>
       </form>
-      <div class="privacy"><span aria-hidden="true">i</span><span><strong>Privacy:</strong> GitHub receives public account/repository requests. Distinct non-noreply author emails are sent to XposedOrNot for breach lookup. Results stay in this page and are not saved by RepoSentinel.</span></div>
+      <div class="privacy"><span aria-hidden="true">i</span><span><strong>Privacy:</strong> GitHub receives public account/repository requests. Distinct non-noreply author emails are sent to XposedOrNot for breach lookup. GitHub username matches come from commit metadata and do not verify mailbox ownership. Results stay in this page and are not saved by RepoSentinel.</span></div>
     </section>
 
     <div class="results-head">
@@ -227,6 +229,16 @@
       target.seen.add(key);
       const item = element("div", "finding");
       item.append(element("div", "finding-email", finding.email));
+      const authors = element("div", "finding-authors");
+      authors.append(element("span", "", "GitHub author username(s):"));
+      if (finding.githubUsernames && finding.githubUsernames.length > 0) {
+        finding.githubUsernames.forEach(username => {
+          authors.append(element("span", "author-username", `@${username}`));
+        });
+      } else {
+        authors.append(element("span", "", "Not linked in commit metadata"));
+      }
+      item.append(authors);
       const badges = element("div", "badges");
       finding.breaches.forEach(name => badges.append(element("span", "badge", name)));
       item.append(badges);

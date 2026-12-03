@@ -30,8 +30,9 @@ type Options struct {
 }
 
 type BreachFinding struct {
-	Email    string   `json:"email"`
-	Breaches []string `json:"breaches"`
+	Email           string   `json:"email"`
+	GitHubUsernames []string `json:"githubUsernames,omitempty"`
+	Breaches        []string `json:"breaches"`
 }
 
 type ScanProgress struct {
@@ -59,7 +60,7 @@ type ScanResult struct {
 
 type scanBackend struct {
 	repositories func(context.Context, string) ([]string, error)
-	repoEmails   func(context.Context, string, string, int) (map[string]bool, error)
+	repoEmails   func(context.Context, string, string, int) (map[string]map[string]bool, error)
 	checkEmail   func(context.Context, string) ([]string, error)
 }
 
@@ -119,7 +120,7 @@ func scanUser(ctx context.Context, username string, opts ScanOptions, report fun
 	result.RepositoriesFound = len(repositories)
 	emit("repositories", nil, "")
 
-	emails := make(map[string]bool)
+	emails := make(map[string]map[string]bool)
 	repoResults := make(chan repoScanResult, opts.Workers)
 	repoJobs := make(chan string)
 	var repoWG sync.WaitGroup
@@ -155,10 +156,17 @@ func scanUser(ctx context.Context, username string, opts ScanOptions, report fun
 		if repoResult.err != nil {
 			result.Errors = append(result.Errors, "Repository "+repoResult.repo+": "+serviceError("GitHub commit lookup", repoResult.err))
 		}
-		for email := range repoResult.emails {
+		for email, usernames := range repoResult.emails {
 			email = strings.TrimSpace(email)
 			if email != "" && !isGitHubNoReplyEmail(email) {
-				emails[email] = true
+				if emails[email] == nil {
+					emails[email] = make(map[string]bool)
+				}
+				for username := range usernames {
+					if username = strings.TrimSpace(username); username != "" {
+						emails[email][username] = true
+					}
+				}
 			}
 		}
 		result.EmailsFound = len(emails)
@@ -181,7 +189,7 @@ func scanUser(ctx context.Context, username string, opts ScanOptions, report fun
 		return result
 	}
 
-	emailJobs := make(chan string)
+	emailJobs := make(chan emailScanJob)
 	emailResults := make(chan emailScanResult, opts.Workers)
 	var emailWG sync.WaitGroup
 	workerCount = min(opts.Workers, len(result.EmailAddresses))
@@ -189,16 +197,26 @@ func scanUser(ctx context.Context, username string, opts ScanOptions, report fun
 		emailWG.Add(1)
 		go func() {
 			defer emailWG.Done()
-			for email := range emailJobs {
-				breaches, checkErr := backend.checkEmail(ctx, email)
-				emailResults <- emailScanResult{email: email, breaches: breaches, err: checkErr}
+			for job := range emailJobs {
+				breaches, checkErr := backend.checkEmail(ctx, job.email)
+				emailResults <- emailScanResult{
+					email:           job.email,
+					githubUsernames: job.githubUsernames,
+					breaches:        breaches,
+					err:             checkErr,
+				}
 			}
 		}()
 	}
 	go func() {
 		for _, email := range result.EmailAddresses {
+			usernames := make([]string, 0, len(emails[email]))
+			for username := range emails[email] {
+				usernames = append(usernames, username)
+			}
+			sort.Strings(usernames)
 			select {
-			case emailJobs <- email:
+			case emailJobs <- emailScanJob{email: email, githubUsernames: usernames}:
 			case <-ctx.Done():
 				break
 			}
@@ -220,7 +238,11 @@ func scanUser(ctx context.Context, username string, opts ScanOptions, report fun
 			continue
 		}
 		if len(checked.breaches) > 0 {
-			finding := BreachFinding{Email: checked.email, Breaches: checked.breaches}
+			finding := BreachFinding{
+				Email:           checked.email,
+				GitHubUsernames: checked.githubUsernames,
+				Breaches:        checked.breaches,
+			}
 			result.Findings = append(result.Findings, finding)
 			emit("lookup", &finding, "")
 			continue
@@ -237,14 +259,20 @@ func scanUser(ctx context.Context, username string, opts ScanOptions, report fun
 
 type repoScanResult struct {
 	repo   string
-	emails map[string]bool
+	emails map[string]map[string]bool
 	err    error
 }
 
 type emailScanResult struct {
-	email    string
-	breaches []string
-	err      error
+	email           string
+	githubUsernames []string
+	breaches        []string
+	err             error
+}
+
+type emailScanJob struct {
+	email           string
+	githubUsernames []string
 }
 
 func serviceError(provider string, err error) string {
