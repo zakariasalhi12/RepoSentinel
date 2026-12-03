@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"net/url"
+	"strings"
 )
 
 type Commit struct {
@@ -38,7 +39,7 @@ func EmailGrabber(username string, repo string) map[string]bool {
 			break
 		}
 		email := commit.Commit.Author.Email
-		if email != "" {
+		if email != "" && !isGitHubNoReplyEmail(email) {
 			emails[email] = true
 		}
 	}
@@ -46,4 +47,11 @@ func EmailGrabber(username string, repo string) map[string]bool {
 	log.Printf("[INFO] Found %d unique emails in %q/%q", len(emails), username, repo)
 
 	return emails
+}
+
+func isGitHubNoReplyEmail(email string) bool {
+	return strings.HasSuffix(
+		strings.ToLower(strings.TrimSpace(email)),
+		"@users.noreply.github.com",
+	)
 }

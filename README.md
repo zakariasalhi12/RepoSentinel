@@ -15,8 +15,9 @@ For each supplied GitHub username, RepoSentinel:
 1. Requests up to 100 of the account's public repositories and skips repositories
    marked as forks.
 2. Requests commit metadata for each remaining repository and collects the
-   commit author's email addresses. Although the GitHub request asks for up to
-   100 commits, the current implementation processes at most the first 25 per
+   commit author's email addresses, excluding addresses at
+   `users.noreply.github.com`. Although the GitHub request asks for up to 100
+   commits, the current implementation processes at most the first 25 per
    repository.
 3. Deduplicates the collected addresses across the account's repositories.
 4. Checks each unique address against XposedOrNot and prints breach results
