@@ -1,9 +1,15 @@
 package internal
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/url"
+)
+
+const (
+	reposPerPage = 100
+	maxRepoPages = 10 // safety cap: at most 1000 repositories
 )
 
 type Repository struct {
@@ -11,27 +17,37 @@ type Repository struct {
 	Forked bool   `json:"fork"`
 }
 
-func ReposGrabber(username string) []string {
-	reposNames := []string{}
+// ReposGrabber returns the names of the user's public, non-fork repositories,
+// following GitHub pagination up to maxRepoPages.
+func ReposGrabber(ctx context.Context, username string) []string {
+	var reposNames []string
 
-	apiURL := fmt.Sprintf(
-		"https://api.github.com/users/%s/repos?per_page=100",
-		url.PathEscape(username),
-	)
+	for page := 1; page <= maxRepoPages; page++ {
+		apiURL := fmt.Sprintf(
+			"https://api.github.com/users/%s/repos?per_page=%d&page=%d",
+			url.PathEscape(username),
+			reposPerPage,
+			page,
+		)
 
-	var repos []Repository
-
-	if err := fetchJSON(apiURL, &repos); err != nil {
-		log.Printf("[ERROR] Failed to fetch repositories for %q: %v", username, err)
-		return reposNames
-	}
-
-	for _, repo := range repos {
-		if repo.Forked {
-			continue
+		var repos []Repository
+		if err := fetchJSON(ctx, apiURL, &repos); err != nil {
+			log.Printf("[ERROR] Failed to fetch repositories for %q (page %d): %v", username, page, err)
+			break
 		}
 
-		reposNames = append(reposNames, repo.Name)
+		for _, repo := range repos {
+			if !repo.Forked {
+				reposNames = append(reposNames, repo.Name)
+			}
+		}
+
+		if len(repos) < reposPerPage {
+			break
+		}
+		if err := ctx.Err(); err != nil {
+			break
+		}
 	}
 
 	log.Printf("[INFO] Found %d repositories for %q", len(reposNames), username)

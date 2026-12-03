@@ -12,25 +12,24 @@ and rate limits.
 
 For each supplied GitHub username, RepoSentinel:
 
-1. Requests up to 100 of the account's public repositories and skips repositories
-   marked as forks.
+1. Requests the account's public repositories (paginated, up to 1,000) and skips
+   repositories marked as forks.
 2. Requests commit metadata for each remaining repository and collects the
-   commit author's email addresses, excluding addresses at
-   `users.noreply.github.com`. Although the GitHub request asks for up to 100
-   commits, the current implementation processes at most the first 25 per
-   repository.
+   commit author's email addresses. By default at most the first 25 commits per
+   repository are inspected; use `-commits` to change the limit (pagination is
+   used when it exceeds 100).
 3. Deduplicates the collected addresses across the account's repositories.
 4. Checks each unique address against XposedOrNot and prints breach results
    when any are returned.
 
 This process uses public repository and commit metadata. It does not access
-private repositories, and it does not authenticate to GitHub.
+private repositories. It authenticates to GitHub only when `GITHUB_TOKEN` (or
+`GH_TOKEN`) is set.
 
 ## Requirements
 
 - Go **1.27.4** or later, as specified by `go.mod`.
-- Network access to GitHub, XposedOrNot, and the external service currently
-  used by the GitHub request transport.
+- Network access to GitHub and XposedOrNot.
 
 ## Build
 
@@ -72,35 +71,41 @@ Show command-line help:
 go run . -h
 ```
 
-The only application option is `-f`; usernames are supplied as positional
-arguments otherwise.
+Additional options:
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `-commits` | `25` | Maximum commits to inspect per repository. |
+| `-workers` | `16` | Maximum concurrent network requests per username. |
+| `-rate` | `5` | Maximum API requests per second. |
+| `-proxy` | environment | Proxy URL; defaults to `HTTPS_PROXY`/`HTTP_PROXY`. |
+| `-verbose` | `false` | Print every discovered email address. |
+
+Set `GITHUB_TOKEN` (or `GH_TOKEN`) to authenticate to GitHub and raise the API
+rate limit. No proxy list is downloaded or used.
 
 ## Output and current limitations
 
-- GitHub fetch helpers log repository and email counts, then the program prints
-  the collected email map before checking it. Treat terminal output as
-  potentially sensitive.
+- By default the program prints only the number of unique email addresses found
+  per account. Pass `-verbose` to print the full address map; treat terminal
+  output as potentially sensitive.
 - No breach result is printed for an address when the API returns no breaches.
-- Errors from XposedOrNot are currently ignored by the execution layer. A
-  missing result therefore does **not** necessarily mean that the address was
-  checked successfully.
-- GitHub API failures are reported in logs, but the request helper may retry
-  through its configured transport and ultimately report a generic failure.
-- Repository listing is limited to the first 100 repositories; pagination is
-  not implemented.
-- Commit lookup considers only the first 25 commit records returned for each
-  repository.
-- Requests are performed concurrently internally. There is no CLI option to
-  configure a request limit, so avoid large batches and stop if a provider
-  reports throttling.
+- XposedOrNot errors are logged (and "not found" is reported separately), so a
+  missing result no longer silently implies the address was checked.
+- GitHub requests are paced by `-rate`, retried with exponential backoff, and
+  honour `Retry-After` / `X-RateLimit-Reset`. Non-retryable responses such as
+  `404` or `401` are reported instead of being retried.
+- Repository listing follows pagination up to 1,000 repositories.
+- Commit lookup inspects `-commits` records per repository (default 25) and
+  paginates when the limit exceeds 100.
+- Concurrent network operations per username are bounded by `-workers`.
 
 ## Network and privacy notice
 
-The current GitHub request helper depends on an external list of public HTTP
-proxies. Public proxies are untrusted: their operators may observe connection
-metadata, and the proxies may be unreliable. Do not send credentials or
-sensitive data through them. This behavior is not a supported way to bypass
-GitHub rate limits; use provider-approved access and respect all rate limits.
+RepoSentinel connects directly to GitHub by default. To use a proxy, pass
+`-proxy` or set `HTTPS_PROXY`/`HTTP_PROXY`; the tool does not download or use a
+public proxy list. Authenticate with `GITHUB_TOKEN` and respect GitHub's rate
+limits rather than trying to bypass them.
 
 Email addresses found in commit metadata are sent to XposedOrNot for lookup.
 Only assess addresses for which you have an appropriate basis to do so, and
@@ -110,13 +115,14 @@ consider the privacy implications before running the tool.
 
 | Path | Purpose |
 | --- | --- |
-| `main.go` | Parses usernames and the `-f` file option. |
-| `internal/repos.go` | Lists public repositories and excludes forks. |
-| `internal/emails.go` | Reads commit author email addresses for a repository. |
-| `internal/proxy.go` | Loads and uses the GitHub API request transport. |
+| `main.go` | Parses flags/usernames, configures the client, and runs bounded workers. |
+| `internal/repos.go` | Lists public repositories (paginated) and excludes forks. |
+| `internal/emails.go` | Reads commit author emails for a repository (paginated, limited). |
+| `internal/proxy.go` | Shared GitHub transport, auth/proxy config, retries, and backoff. |
+| `internal/httpx/httpx.go` | Request pacing, backoff, and Retry-After helpers. |
 | `internal/executer.go` | Coordinates repository processing, deduplication, and breach checks. |
 | `internal/data/helpers.go` | Merges email maps. |
-| `internal/checker/email_checker.go` | Calls XposedOrNot and formats breach results. |
+| `internal/checker/email_checker.go` | Calls XposedOrNot, parses breaches, and formats results. |
 
 
 ## License
