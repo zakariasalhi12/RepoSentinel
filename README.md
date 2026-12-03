@@ -5,6 +5,7 @@ that appear in known breach data. It includes a command-line interface and a
 small local web app. Use it only for accounts and information you are
 authorized to assess.
 
+![web](/resources/example.png)
 ## Requirements
 
 - Go **1.27.4** or later (as declared in `go.mod`).
