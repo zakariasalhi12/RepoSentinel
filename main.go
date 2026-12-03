@@ -4,17 +4,17 @@ import (
 	"fmt"
 	"os"
 
-	"gitpawned/models"
+	"gitpawned/internal"
 )
 
 func main() {
 	email := "dra-gon2005@outlook.fr"
 
-	breaches, err := models.CheckPawnedEmail(email)
+	breaches, err := internal.CheckPawnedEmail(email)
 	if err != nil {
 		fmt.Println("[ERROR]", err)
 		os.Exit(1)
 	}
 
-	models.PrintBreaches(email, breaches)
+	internal.PrintBreaches(email, breaches)
 }
