@@ -33,9 +33,11 @@ func EmailGrabber(username string, repo string) map[string]bool {
 		return emails
 	}
 
-	for _, commit := range commits {
+	for i, commit := range commits {
+		if i >= 25 {
+			break
+		}
 		email := commit.Commit.Author.Email
-
 		if email != "" {
 			emails[email] = true
 		}
