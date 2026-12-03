@@ -6,9 +6,12 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"sync"
 )
 
 func main() {
+	wg := &sync.WaitGroup{}
+	mu := &sync.Mutex{}
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, `RepoSentinel - GitHub username checker
 
@@ -34,7 +37,7 @@ Examples:
 	flag.Parse()
 
 	if *file != "" {
-		if err := executeFile(*file); err != nil {
+		if err := executeFile(*file, wg, mu); err != nil {
 			fmt.Fprintln(os.Stderr, "Error:", err)
 			os.Exit(1)
 		}
@@ -47,11 +50,11 @@ Examples:
 	}
 
 	for _, username := range flag.Args() {
-		internal.Executer(username)
+		internal.Executer(username, wg, mu)
 	}
 }
 
-func executeFile(filename string) error {
+func executeFile(filename string, wg *sync.WaitGroup, mu *sync.Mutex) error {
 	f, err := os.Open(filename)
 	if err != nil {
 		return err
@@ -66,7 +69,7 @@ func executeFile(filename string) error {
 			continue
 		}
 
-		internal.Executer(username)
+		internal.Executer(username, wg, mu)
 	}
 
 	return scanner.Err()

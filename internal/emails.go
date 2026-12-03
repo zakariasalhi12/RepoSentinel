@@ -1,8 +1,9 @@
 package internal
 
 import (
-	"encoding/json"
-	"net/http"
+	"fmt"
+	"log"
+	"net/url"
 )
 
 type Commit struct {
@@ -17,29 +18,30 @@ type Commit struct {
 }
 
 func EmailGrabber(username string, repo string) map[string]bool {
-	url := "https://api.github.com/repos/" + username + "/" + repo + "/commits"
 	emails := make(map[string]bool)
 
-	resp, err := http.Get(url)
-	if err != nil {
-		return emails
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return emails
-	}
+	apiURL := fmt.Sprintf(
+		"https://api.github.com/repos/%s/%s/commits?per_page=100",
+		url.PathEscape(username),
+		url.PathEscape(repo),
+	)
 
 	var commits []Commit
-	if err := json.NewDecoder(resp.Body).Decode(&commits); err != nil {
+
+	if err := fetchJSON(apiURL, &commits); err != nil {
+		log.Printf("[ERROR] Failed to fetch commits for %q/%q: %v", username, repo, err)
 		return emails
 	}
 
-	for i, commit := range commits {
-		emails[commit.Commit.Author.Email] = true
-		if i >= 100 {
-			break
+	for _, commit := range commits {
+		email := commit.Commit.Author.Email
+
+		if email != "" {
+			emails[email] = true
 		}
 	}
+
+	log.Printf("[INFO] Found %d unique emails in %q/%q", len(emails), username, repo)
+
 	return emails
 }

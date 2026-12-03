@@ -1,8 +1,9 @@
 package internal
 
 import (
-	"encoding/json"
-	"net/http"
+	"fmt"
+	"log"
+	"net/url"
 )
 
 type Repository struct {
@@ -11,29 +12,29 @@ type Repository struct {
 }
 
 func ReposGrabber(username string) []string {
-	url := "https://api.github.com/users/" + username + "/repos?per_page=100"
-	repos_names := []string{}
-	resp, err := http.Get(url)
-	if err != nil {
-		panic(err)
-	}
-	defer resp.Body.Close()
+	reposNames := []string{}
 
-	if resp.StatusCode != http.StatusOK {
-		return repos_names
-	}
+	apiURL := fmt.Sprintf(
+		"https://api.github.com/users/%s/repos?per_page=100",
+		url.PathEscape(username),
+	)
 
 	var repos []Repository
 
-	if err := json.NewDecoder(resp.Body).Decode(&repos); err != nil {
-		return repos_names
+	if err := fetchJSON(apiURL, &repos); err != nil {
+		log.Printf("[ERROR] Failed to fetch repositories for %q: %v", username, err)
+		return reposNames
 	}
 
 	for _, repo := range repos {
 		if repo.Forked {
 			continue
 		}
-		repos_names = append(repos_names, repo.Name)
+
+		reposNames = append(reposNames, repo.Name)
 	}
-	return repos_names
+
+	log.Printf("[INFO] Found %d repositories for %q", len(reposNames), username)
+
+	return reposNames
 }
