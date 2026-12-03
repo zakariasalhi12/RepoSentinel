@@ -18,7 +18,7 @@ func Executer(ctx context.Context, username string, opts Options) {
 		fmt.Printf("Checking Emails\n%v\n", result.EmailAddresses)
 	}
 	for _, finding := range result.Findings {
-		checker.PrintBreaches(finding.Email, finding.Breaches)
+		checker.PrintBreaches(finding.Email, finding.Breaches, finding.GitHubUsernames)
 	}
 	for _, scanErr := range result.Errors {
 		fmt.Printf("[ERROR] %s: %s\n", username, scanErr)

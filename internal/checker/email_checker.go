@@ -219,7 +219,7 @@ func truncate(value string, max int) string {
 }
 
 // PrintBreaches displays the email breach results in the terminal.
-func PrintBreaches(email string, breaches []string) {
+func PrintBreaches(email string, breaches []string, githubUsernames ...[]string) {
 	title := color.New(color.FgCyan, color.Bold)
 	success := color.New(color.FgGreen, color.Bold)
 	warning := color.New(color.FgYellow, color.Bold)
@@ -232,6 +232,25 @@ func PrintBreaches(email string, breaches []string) {
 		color.CyanString("[+] Email:"),
 		color.WhiteString(email),
 	)
+	var usernames []string
+	if len(githubUsernames) > 0 {
+		usernames = githubUsernames[0]
+	}
+	if len(usernames) == 0 {
+		fmt.Printf("%s %s\n",
+			color.CyanString("[+] GitHub username:"),
+			color.WhiteString("not linked in commit metadata"),
+		)
+	} else {
+		names := make([]string, len(usernames))
+		for i, username := range usernames {
+			names[i] = "@" + username
+		}
+		fmt.Printf("%s %s\n",
+			color.CyanString("[+] GitHub username(s):"),
+			color.WhiteString(strings.Join(names, ", ")),
+		)
+	}
 
 	if len(breaches) == 0 {
 		success.Println("[+] No breaches found!")

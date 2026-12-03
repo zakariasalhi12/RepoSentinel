@@ -10,7 +10,8 @@ import (
 const commitsPerPage = 100
 
 type Commit struct {
-	SHA    string `json:"sha"`
+	SHA    string      `json:"sha"`
+	Author *GitHubUser `json:"author"`
 	Commit struct {
 		Message string `json:"message"`
 		Author  struct {
@@ -20,14 +21,18 @@ type Commit struct {
 	} `json:"commit"`
 }
 
+type GitHubUser struct {
+	Login string `json:"login"`
+}
+
 // EmailGrabber collects the commit-author email addresses for a repository,
 // inspecting at most maxCommits commits and following pagination as needed.
-func EmailGrabber(ctx context.Context, username, repo string, maxCommits int) (map[string]bool, error) {
+func EmailGrabber(ctx context.Context, username, repo string, maxCommits int) (map[string]map[string]bool, error) {
 	if maxCommits <= 0 {
 		maxCommits = 25
 	}
 
-	emails := make(map[string]bool, maxCommits)
+	emails := make(map[string]map[string]bool, maxCommits)
 	seen := 0
 
 	for page := 1; seen < maxCommits; page++ {
@@ -59,9 +64,16 @@ func EmailGrabber(ctx context.Context, username, repo string, maxCommits int) (m
 			}
 			seen++
 
-			if email := commit.Commit.Author.Email; email != "" {
-				if !isGitHubNoReplyEmail(email) {
-					emails[email] = true
+			email := strings.TrimSpace(commit.Commit.Author.Email)
+			if email == "" || isGitHubNoReplyEmail(email) {
+				continue
+			}
+			if emails[email] == nil {
+				emails[email] = make(map[string]bool)
+			}
+			if commit.Author != nil {
+				if login := strings.TrimSpace(commit.Author.Login); login != "" {
+					emails[email][login] = true
 				}
 			}
 		}

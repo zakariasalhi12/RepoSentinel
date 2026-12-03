@@ -61,8 +61,9 @@ Examples:
 		fmt.Fprintln(os.Stderr, "Error: -commits, -workers and -rate must be greater than zero")
 		os.Exit(1)
 	}
-	// load env from .env file
-	_ = godotenv.Load()
+	if err := godotenv.Load(); err != nil && !os.IsNotExist(err) {
+		fmt.Fprintf(os.Stderr, "Warning: could not load .env: %v\n", err)
+	}
 	token := os.Getenv("GITHUB_TOKEN")
 	if token == "" {
 		token = os.Getenv("GH_TOKEN")
@@ -189,7 +190,7 @@ func run(ctx context.Context, usernames []string, opts internal.Options) {
 						fmt.Printf("Checking Emails\n%v\n", result.EmailAddresses)
 					}
 					for _, finding := range result.Findings {
-						checker.PrintBreaches(finding.Email, finding.Breaches)
+						checker.PrintBreaches(finding.Email, finding.Breaches, finding.GitHubUsernames)
 					}
 					for _, scanErr := range result.Errors {
 						fmt.Printf("[ERROR] %s: %s\n", username, scanErr)

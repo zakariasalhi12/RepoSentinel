@@ -5,13 +5,18 @@ that appear in known breach data. It includes a command-line interface and a
 small local web app. Use it only for accounts and information you are
 authorized to assess.
 
-![web](/resources/example.png)
+![RepoSentinel web app](./resources/example.png)
+
 ## Requirements
 
 - Go **1.27.4** or later (as declared in `go.mod`).
 - Network access to GitHub and XposedOrNot.
 - An optional GitHub personal access token in `GITHUB_TOKEN` or `GH_TOKEN`.
   Authenticated GitHub requests have higher API limits.
+
+For local development, copy `.env.example` to `.env` and replace the example
+value with a GitHub token. The optional `.env` file is git-ignored; you can also
+provide `GITHUB_TOKEN` or `GH_TOKEN` through your shell environment.
 
 ## Build and run the CLI
 
@@ -75,7 +80,8 @@ according to provider responses, including `Retry-After` where available.
 - `internal/repos.go` retrieves public repositories with pagination and skips
   forks.
 - `internal/emails.go` inspects commit-author metadata, paginating up to the
-  requested commit limit and excluding `users.noreply.github.com` addresses.
+  requested commit limit, excluding `users.noreply.github.com` addresses, and
+  retaining GitHub-reported author logins when available.
 - `internal/http.go` configures the reusable direct GitHub HTTP client, request
   pacing, retries, and rate-limit handling.
 - `internal/checker/email_checker.go` checks addresses with XposedOrNot using a
@@ -97,6 +103,9 @@ according to provider responses, including `Retry-After` where available.
   not treated as a clean result.
 - A GitHub `404` may mean that a username or repository is unavailable. Rate
   limits and service failures can interrupt a scan.
+- GitHub author logins are reported from commit metadata and are not proof of
+  email mailbox ownership. A login may be missing or multiple logins may be
+  associated with the same address.
 - Web scans are intentionally capped at 20 unique users and 100 commits per
   repository.
 
@@ -115,7 +124,8 @@ that is not a GitHub `users.noreply.github.com` address is sent to
 **XposedOrNot** as a breach lookup. Breach findings can identify an address and
 associated breach names. Review the external providers' policies and obtain an
 appropriate basis before submitting addresses. Do not try to evade provider
-rate limits.
+rate limits. Any displayed GitHub usernames are GitHub's commit-metadata
+association, not verification that the account owns or controls the address.
 
 ## Tests
 
@@ -132,8 +142,9 @@ go vet ./...
 ```
 
 Tests cover scan progress/counts, email deduplication and noreply exclusion,
-sanitized rate-limit errors, username validation, and web request-origin
-validation. No live provider calls are made by the tests.
+GitHub author-login association, sanitized rate-limit errors, username
+validation, and web request-origin validation. No live provider calls are made
+by the tests.
 
 ## License
 
